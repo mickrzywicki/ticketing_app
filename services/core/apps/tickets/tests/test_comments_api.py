@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 
 from apps.accounts.factories import UserFactory
@@ -50,3 +52,36 @@ def test_customer_cannot_comment_on_someone_elses_ticket(api_client):
 
     assert response.status_code == 404
     assert Comment.objects.count() == 0
+
+
+def test_adding_comment_enqueues_notification(api_client, django_capture_on_commit_callbacks):
+    customer = UserFactory()
+    ticket = TicketFactory(created_by=customer)
+    api_client.force_authenticate(customer)
+
+    with (
+        patch("apps.tickets.views.notify_comment_created.delay") as delay,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        response = api_client.post(comments_url(ticket), {"body": "Any update?"}, format="json")
+
+    assert response.status_code == 201
+    delay.assert_called_once_with(response.json()["id"])
+
+
+def test_rejected_comment_does_not_enqueue_notification(
+    api_client, django_capture_on_commit_callbacks
+):
+    customer = UserFactory()
+    other_customer = UserFactory()
+    ticket = TicketFactory(created_by=other_customer)
+    api_client.force_authenticate(customer)
+
+    with (
+        patch("apps.tickets.views.notify_comment_created.delay") as delay,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        response = api_client.post(comments_url(ticket), {"body": "Any update?"}, format="json")
+
+    assert response.status_code == 404
+    delay.assert_not_called()
