@@ -7,3 +7,8 @@ __pycache__/
 .ruff_cache/
 staticfiles/
 .DS_Store
+
+# Personal AI agent instructions (shared ones are AGENTS.md / CLAUDE.md)
+AGENTS.local.md
+CLAUDE.local.md
+.claude/settings.local.json
