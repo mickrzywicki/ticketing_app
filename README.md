@@ -15,6 +15,8 @@ core (Django API) ──► Redis ──► worker (Celery) ──HTTP──► 
         └── PostgreSQL
 ```
 
+Key design decisions are recorded as [Architecture Decision Records](docs/adr/).
+
 ## Local development
 
 Run everything in containers:
