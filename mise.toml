@@ -3,3 +3,38 @@
 [tools]
 python = "3.13"
 uv = "latest"
+# Local Kubernetes cluster (k8s/ manifests)
+kind = "0.33.0"
+kubectl = "1.37.3"
+
+# Kubernetes doesn't build images: the kubelet only runs images the node already has
+# (imagePullPolicy: Never in k8s/). These tasks do the build → load → apply steps in
+# order, and stop at the first failing command, so nothing reaches the cluster after a
+# failed build. Run from anywhere in the repo: `mise run k8s:deploy`.
+
+[tasks."k8s:build"]
+description = "Build the app images and load them into the kind cluster"
+dir = "{{config_root}}"
+run = [
+  "docker build -t helpdesk-core:dev services/core",
+  "docker build -t helpdesk-notifier:dev services/notifier",
+  # kind's node is a separate container with its own image store; it can't see the
+  # images in your local Docker until they are copied in.
+  "kind load docker-image helpdesk-core:dev helpdesk-notifier:dev --name helpdesk",
+]
+
+[tasks."k8s:deploy"]
+description = "Build images, apply k8s/, run migrations and restart the app pods"
+depends = ["k8s:build"]
+dir = "{{config_root}}"
+run = [
+  # A Job runs only once and its spec can't change. The image tag stays :dev, so for
+  # kubectl the Job is "unchanged" and new migrations would never run. Recreate it.
+  "kubectl -n helpdesk delete job core-migrate --ignore-not-found",
+  "kubectl apply -k k8s/",
+  "kubectl -n helpdesk wait --for=condition=complete job/core-migrate --timeout=180s",
+  # Same tag :dev means the pod spec didn't change, so Kubernetes sees nothing to roll
+  # out. A restart makes the pods start again from the newly loaded image.
+  "kubectl -n helpdesk rollout restart deployment/core deployment/worker deployment/notifier",
+  "for d in core worker notifier; do kubectl -n helpdesk rollout status deployment/$d --timeout=120s || exit 1; done",
+]

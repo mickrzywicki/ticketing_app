@@ -1,0 +1,28 @@
+# Runs migrations once, like the release phase (`rails db:migrate`) on Heroku.
+# A Job's pod template can't be changed after creation, so the finished Job deletes
+# itself (ttlSecondsAfterFinished) and the next `kubectl apply -k` creates a new one.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: core-migrate
+spec:
+  ttlSecondsAfterFinished: 300
+  # Postgres may still be starting: failed attempts are retried with a growing delay.
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: helpdesk-core:dev
+          # Never: helpdesk-*:dev images exist only locally (built and put on the kind node
+          # with `mise run k8s:deploy`). If one is missing, fail at once with
+          # ErrImageNeverPull instead of trying Docker Hub (IfNotPresent would pull and end in
+          # a misleading ImagePullBackOff). A real cluster with a registry needs IfNotPresent.
+          imagePullPolicy: Never
+          command: ["python", "manage.py", "migrate", "--noinput"]
+          envFrom:
+            - configMapRef:
+                name: core-config
+            - secretRef:
+                name: helpdesk-secrets

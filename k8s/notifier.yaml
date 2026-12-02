@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifier
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notifier
+  template:
+    metadata:
+      labels:
+        app: notifier
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: notifier
+          image: helpdesk-notifier:dev
+          # Never: helpdesk-*:dev images exist only locally (built and put on the kind node
+          # with `mise run k8s:deploy`). If one is missing, fail at once with
+          # ErrImageNeverPull instead of trying Docker Hub (IfNotPresent would pull and end in
+          # a misleading ImagePullBackOff). A real cluster with a registry needs IfNotPresent.
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 5000
+          # No envFrom on purpose (least privilege): the notifier needs no core config or secrets.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notifier
+spec:
+  selector:
+    app: notifier
+  ports:
+    - name: http
+      port: 5000
+      targetPort: http

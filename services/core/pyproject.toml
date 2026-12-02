@@ -12,8 +12,10 @@ dependencies = [
     "djangorestframework>=3.18.3",
     "djangorestframework-simplejwt>=5.5.1",
     "drf-spectacular>=0.30.0",
+    "gunicorn>=27.0.1",
     "httpx>=0.28.1",
     "psycopg[binary]>=3.3.9",
+    "whitenoise>=6.12.0",
 ]
 
 [dependency-groups]
@@ -31,6 +33,10 @@ dev = [
 DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
 addopts = "-q"
+filterwarnings = [
+    # WhiteNoise: STATIC_ROOT is only filled by collectstatic in the Docker image.
+    "ignore:No directory at:UserWarning",
+]
 
 [tool.ruff]
 line-length = 100
@@ -38,7 +44,7 @@ target-version = "py313"
 extend-exclude = ["**/migrations/*"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "DJ", "SIM"]
+select = ["E", "F", "I", "B", "UP", "DJ", "SIM", "T10"]
 
 [tool.mypy]
 python_version = "3.13"

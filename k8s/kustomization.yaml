@@ -1,0 +1,36 @@
+# Entry point for `kubectl apply -k k8s/` (Kustomize is built into kubectl).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Every resource below lands in this namespace, so the manifests don't repeat it.
+namespace: helpdesk
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: helpdesk
+
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - redis.yaml
+  - core-migrate-job.yaml
+  - core.yaml
+  - worker.yaml
+  - notifier.yaml
+
+# Generated ConfigMap/Secret names get a content hash suffix (core-config-5f8d...), and
+# references to them are rewritten. Changing a value therefore changes the pod spec,
+# which makes Deployments roll out new pods on their own.
+configMapGenerator:
+  - name: core-config
+    literals:
+      - DEBUG=False
+      # localhost: kubectl port-forward; core: calls from other pods via the Service.
+      - ALLOWED_HOSTS=localhost,127.0.0.1,core
+      - REDIS_URL=redis://redis:6379/0
+      - NOTIFIER_URL=http://notifier:5000
+
+secretGenerator:
+  - name: helpdesk-secrets
+    envs:
+      - secrets.env  # git-ignored; copy secrets.env.example

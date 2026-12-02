@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: worker
+          image: helpdesk-core:dev
+          # Never: helpdesk-*:dev images exist only locally (built and put on the kind node
+          # with `mise run k8s:deploy`). If one is missing, fail at once with
+          # ErrImageNeverPull instead of trying Docker Hub (IfNotPresent would pull and end in
+          # a misleading ImagePullBackOff). A real cluster with a registry needs IfNotPresent.
+          imagePullPolicy: Never
+          command: ["celery", "-A", "config", "worker", "-l", "info"]
+          envFrom:
+            - configMapRef:
+                name: core-config
+            - secretRef:
+                name: helpdesk-secrets

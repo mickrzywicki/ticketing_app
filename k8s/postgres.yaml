@@ -1,0 +1,63 @@
+# PostgreSQL as a StatefulSet: unlike a Deployment, each pod keeps a stable name
+# (postgres-0) and its own PersistentVolumeClaim, so data survives pod restarts.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  clusterIP: None  # headless: DNS "postgres" points straight at the pod (required by StatefulSet)
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: helpdesk
+            - name: POSTGRES_DB
+              value: helpdesk
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: helpdesk-secrets
+                  key: POSTGRES_PASSWORD
+            # A subdirectory, because a fresh volume may not be empty (e.g. lost+found).
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          # Same check as the healthcheck in docker-compose.yml.
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "helpdesk"]
+            periodSeconds: 5
+  # Like the named volume `pgdata` in Compose; kind provisions it on the node's disk.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

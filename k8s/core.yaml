@@ -1,0 +1,54 @@
+# Reference example for the other app services (worker, notifier).
+#
+# Deployment ≈ a process type in a Procfile (`web: gunicorn ...`), replicas ≈ dyno count.
+# Kubernetes keeps that many pods running and replaces them on crash or new image.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core
+spec:
+  replicas: 1
+  # The Deployment manages pods whose labels match this selector...
+  selector:
+    matchLabels:
+      app: core
+  template:
+    metadata:
+      # ...so the pod template must carry the same labels.
+      labels:
+        app: core
+    spec:
+      securityContext:
+        runAsNonRoot: true  # the image runs as uid 1000 (see services/core/Dockerfile)
+      containers:
+        - name: core
+          image: helpdesk-core:dev
+          # Never: helpdesk-*:dev images exist only locally (built and put on the kind node
+          # with `mise run k8s:deploy`). If one is missing, fail at once with
+          # ErrImageNeverPull instead of trying Docker Hub (IfNotPresent would pull and end in
+          # a misleading ImagePullBackOff). A real cluster with a registry needs IfNotPresent.
+          imagePullPolicy: Never
+          # No `command`: the image's CMD (gunicorn) is used.
+          ports:
+            - name: http
+              containerPort: 8000
+          # Environment variables, like env_file/environment in docker-compose.yml.
+          envFrom:
+            - configMapRef:
+                name: core-config
+            - secretRef:
+                name: helpdesk-secrets
+---
+# Service ≈ a service name in Compose: a stable DNS name ("core") and virtual IP in
+# front of the pods matching the selector, load-balanced across replicas.
+apiVersion: v1
+kind: Service
+metadata:
+  name: core
+spec:
+  selector:
+    app: core
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
