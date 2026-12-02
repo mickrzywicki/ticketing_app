@@ -14,6 +14,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 env = environ.Env(
     DEBUG=(bool, False),
     ALLOWED_HOSTS=(list, ["localhost", "127.0.0.1"]),
+    # Secure by default: only an explicit PASSWORD_VALIDATION=False turns it off.
+    PASSWORD_VALIDATION=(bool, True),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
@@ -74,12 +76,20 @@ DATABASES = {"default": env.db("DATABASE_URL")}
 
 AUTH_USER_MODEL = "accounts.User"
 
-AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
-]
+# Disabled locally (.env.example) so test accounts can use passwords like "test".
+# A separate flag rather than `if DEBUG`: turning on DEBUG somewhere for debugging must
+# not silently turn off password rules there too. Like `config.password_length = 1..128`
+# for Devise in config/environments/development.rb.
+AUTH_PASSWORD_VALIDATORS = (
+    [
+        {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+        {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+        {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+        {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    ]
+    if env("PASSWORD_VALIDATION")
+    else []
+)
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
